@@ -1,180 +1,158 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Song Showdown</title>
-<style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Song Invaders</title>
+  <style>
     body {
-        margin: 0;
-        height: 100vh;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        overflow: hidden;
-        font-family: sans-serif;
-    
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: black;
+      overflow: hidden;
     }
+
     canvas {
-        display: block;
-        margin: 0 auto;
-        border: 2px solid #fff;
+      border: 2px solid white;
+      display: block;
+      background: url('images/space.png') center/cover no-repeat;
     }
-</style>
+  </style>
 </head>
 <body>
-<canvas id="gameCanvas" width="600" height="400"></canvas>
+  <canvas id="gameCanvas" width="800" height="600"></canvas>
 
-<script>
-const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
 
-// Images
-const background = new Image();
-background.src = 'images/space.png'; // background image
+    const shipImg = new Image();
+    shipImg.src = "images/ship.png";
 
-const shipImg = new Image();
-shipImg.src = 'images/ship.png'; // spaceship image
+    class Player {
+      constructor() {
+        this.x = canvas.width / 2 - 25;
+        this.y = canvas.height - 80;
+        this.width = 50;
+        this.height = 50;
+        this.speed = 7;
+        this.bullets = [];
+      }
 
-// Game variables
-let ship = { x: canvas.width/2 - 25, y: canvas.height - 60, width: 50, height: 50, speed: 5 };
-let bullets = [];
-let enemyBullets = [];
+      draw() {
+        ctx.drawImage(shipImg, this.x, this.y, this.width, this.height);
+      }
 
-// Enemy group variables
-let enemyDirection = 1; // 1 = right, -1 = left
-let enemySpeed = 1; // horizontal speed
-let enemyDrop = 20; // amount to move down when changing direction
+      move(keys) {
+        if (keys["ArrowLeft"] && this.x > 0) this.x -= this.speed;
+        if (keys["ArrowRight"] && this.x + this.width < canvas.width) this.x += this.speed;
+      }
 
-// Enemies array (for now just one, but ready for multiple)
-let enemies = [
-    {
-        x: 100,
-        y: 50,
-        width: 60,
-        height: 60,
-        image: new Image(),
-        audio: new Audio('song1.mp3') // replace with your song clip
-    }
-];
-enemies[0].image.src = 'images/enemy1.png';
+      shoot() {
+        this.bullets.push({ x: this.x + this.width / 2 - 2, y: this.y, width: 4, height: 10 });
+      }
 
-// Keyboard input
-let keys = {};
-document.addEventListener('keydown', e => keys[e.code] = true);
-document.addEventListener('keyup', e => keys[e.code] = false);
+      updateBullets() {
+        this.bullets.forEach((b) => (b.y -= 10));
+        this.bullets = this.bullets.filter((b) => b.y > 0);
+      }
 
-// Shoot player bullets
-function shoot() {
-    bullets.push({ x: ship.x + ship.width/2 - 2.5, y: ship.y, width: 5, height: 10, speed: 7 });
-}
-
-// Shoot enemy bullets
-function enemyShoot(enemy) {
-    enemyBullets.push({ x: enemy.x + enemy.width/2 - 2.5, y: enemy.y + enemy.height, width: 5, height: 10, speed: 4 });
-}
-
-// Update game objects
-function update() {
-    // Player movement
-    if (keys['ArrowLeft'] && ship.x > 0) ship.x -= ship.speed;
-    if (keys['ArrowRight'] && ship.x + ship.width < canvas.width) ship.x += ship.speed;
-
-    if (keys['Space']) {
-        if (!keys['SpacePressed']) {
-            shoot();
-            keys['SpacePressed'] = true;
-        }
-    } else {
-        keys['SpacePressed'] = false;
+      drawBullets() {
+        ctx.fillStyle = "red";
+        this.bullets.forEach((b) => ctx.fillRect(b.x, b.y, b.width, b.height));
+      }
     }
 
-    // Move bullets
-    bullets.forEach((b, i) => {
-        b.y -= b.speed;
-        if (b.y + b.height < 0) bullets.splice(i, 1);
-    });
+    class Enemy {
+      constructor(x, y, imageNum) {
+        this.x = x;
+        this.y = y;
+        this.width = 50;
+        this.height = 50;
+        this.image = new Image();
+        this.image.src = `images/enemy${imageNum}.png`;
+        this.audio = new Audio(`song${imageNum}.mp3`);
+        this.direction = 1;
+      }
 
-    // Move enemy bullets
-    enemyBullets.forEach((b, i) => {
-        b.y += b.speed;
-        // Remove if off screen
-        if (b.y > canvas.height) enemyBullets.splice(i, 1);
+      draw() {
+        ctx.drawImage(this.image, this.x, this.y, this.width, this.height);
+      }
 
-        // Check collision with player
-        if (b.x < ship.x + ship.width &&
-            b.x + b.width > ship.x &&
-            b.y < ship.y + ship.height &&
-            b.y + b.height > ship.y) {
-            alert("You got hit! Game Over.");
-            window.location.reload();
+      move() {
+        this.x += 2 * this.direction;
+        if (this.x <= 0 || this.x + this.width >= canvas.width) {
+          this.direction *= -1;
+          this.y += 20;
         }
-    });
-
-    // Move enemies as a group
-    let rightmost = Math.max(...enemies.map(e => e.x + e.width));
-    let leftmost = Math.min(...enemies.map(e => e.x));
-    if (rightmost >= canvas.width || leftmost <= 0) {
-        enemyDirection *= -1;
-        enemies.forEach(e => e.y += enemyDrop); // move down when hitting wall
+      }
     }
 
-    enemies.forEach(e => {
-        e.x += enemySpeed * enemyDirection;
+    const player = new Player();
+    const enemies = [];
 
-        // Random enemy shooting (optional)
-        if (Math.random() < 0.002) { // adjust frequency
-            enemyShoot(e);
-        }
+    // 👇 ADJUST THIS to however many enemies you have
+    const totalEnemies = 3; 
+    const cols = 3; // number per row
+    const spacingX = 80;
+    const spacingY = 70;
+    const startX = 100;
+    const startY = 50;
+
+    for (let i = 0; i < totalEnemies; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      enemies.push(new Enemy(startX + col * spacingX, startY + row * spacingY, i + 1));
+    }
+
+    const keys = {};
+    document.addEventListener("keydown", (e) => {
+      keys[e.key] = true;
+      if (e.key === " ") player.shoot();
     });
+    document.addEventListener("keyup", (e) => (keys[e.key] = false));
 
-    // Check collisions of bullets with enemies
-    bullets.forEach((b, bi) => {
-        enemies.forEach((e, ei) => {
-            if (b.x < e.x + e.width &&
-                b.x + b.width > e.x &&
-                b.y < e.y + e.height &&
-                b.y + b.height > e.y) {
-                // Play audio clip
-                e.audio.currentTime = 0;
-                e.audio.play();
-
-                // Remove enemy and bullet
-                bullets.splice(bi, 1);
-                enemies.splice(ei, 1);
-            }
+    function detectCollisions() {
+      player.bullets.forEach((bullet, bIndex) => {
+        enemies.forEach((enemy, eIndex) => {
+          if (
+            bullet.x < enemy.x + enemy.width &&
+            bullet.x + bullet.width > enemy.x &&
+            bullet.y < enemy.y + enemy.height &&
+            bullet.y + bullet.height > enemy.y
+          ) {
+            enemy.audio.currentTime = 0;
+            enemy.audio.play();
+            enemies.splice(eIndex, 1);
+            player.bullets.splice(bIndex, 1);
+          }
         });
-    });
-}
+      });
+    }
 
-// Draw everything
-function draw() {
-    // Background
-    ctx.drawImage(background, 0, 0, canvas.width, canvas.height);
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Ship
-    ctx.drawImage(shipImg, ship.x, ship.y, ship.width, ship.height);
+      player.move(keys);
+      player.updateBullets();
 
-    // Player bullets
-    ctx.fillStyle = 'red';
-    bullets.forEach(b => ctx.fillRect(b.x, b.y, b.width, b.height));
+      enemies.forEach((enemy) => {
+        enemy.move();
+        enemy.draw();
+      });
 
-    // Enemy bullets
-    ctx.fillStyle = 'yellow';
-    enemyBullets.forEach(b => ctx.fillRect(b.x, b.y, b.width, b.height));
+      player.draw();
+      player.drawBullets();
 
-    // Enemies
-    enemies.forEach(e => ctx.drawImage(e.image, e.x, e.y, e.width, e.height));
-}
+      detectCollisions();
 
-// Game loop
-function loop() {
-    update();
-    draw();
-    requestAnimationFrame(loop);
-}
+      requestAnimationFrame(gameLoop);
+    }
 
-loop();
-</script>
+    gameLoop();
+  </script>
 </body>
 </html>
